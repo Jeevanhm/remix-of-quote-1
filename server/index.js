@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { extname, resolve, sep } from "node:path";
@@ -452,6 +453,25 @@ async function handleRequest(request, response) {
       .prepare("INSERT INTO quote_data (number, application, quote_date, data) VALUES (?, ?, ?, ?)")
       .run(number, String(info.application ?? "").slice(0, 200), String(info.date ?? "").slice(0, 40), JSON.stringify({ quoteInfo: info, lineItems: lines }));
     sendJson(response, 201, { saved: number });
+    return;
+  }
+
+  if (quoteDataMatch && request.method === "DELETE") {
+    requireAdmin(request);
+    const number = quoteDataMatch[1];
+    const file = database.prepare("SELECT file_name FROM quote_files WHERE number = ?").get(number);
+    withTransaction(() => {
+      database.prepare("DELETE FROM quote_data WHERE number = ?").run(number);
+      database.prepare("DELETE FROM quote_files WHERE number = ?").run(number);
+    });
+    if (file && /^[\w .-]+\.pdf$/.test(file.file_name)) {
+      try {
+        unlinkSync(resolve(quotesDir, file.file_name));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }
+    sendJson(response, 200, { deleted: number });
     return;
   }
 

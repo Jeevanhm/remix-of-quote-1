@@ -192,6 +192,10 @@ export async function uploadQuoteData(quotationNumber: string, data: SavedQuoteD
   await request(`/api/quotes/${encodeURIComponent(quotationNumber)}/data`, "PUT", data);
 }
 
+export async function deleteSavedQuote(quotationNumber: string): Promise<void> {
+  await request(`/api/quotes/${encodeURIComponent(quotationNumber)}/data`, "DELETE");
+}
+
 export async function listSavedQuotes(): Promise<SavedQuoteSummary[]> {
   const result = await request("/api/quotes/saved");
   const quotes = result && typeof result === "object" ? (result as Record<string, unknown>).quotes : undefined;

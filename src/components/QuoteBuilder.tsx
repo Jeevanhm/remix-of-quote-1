@@ -6,6 +6,7 @@ import {
   checkAdminSession,
   claimQuotationNumber,
   createCatalogItem,
+  deleteSavedQuote,
   fetchCatalog,
   fetchSavedQuote,
   initializeCatalog,
@@ -21,6 +22,8 @@ import {
 } from "@/lib/catalogApi";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trash2, Plus, FileDown, Search, Settings, X, Pencil } from "lucide-react";
 import { generateQuotePDF } from "./generateQuotePDF";
@@ -195,6 +198,18 @@ const QuoteBuilder = () => {
   };
 
   const [savedQuotes, setSavedQuotes] = useState<SavedQuoteSummary[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const removeSavedQuote = async (number: string) => {
+    if (!window.confirm(`Permanently delete quote ${number} and its PDF? This cannot be undone.`)) return;
+    try {
+      await deleteSavedQuote(number);
+      setSavedQuotes((prev) => prev.filter((q) => q.number !== number));
+      toast.success(`Deleted quote ${number}.`);
+    } catch (error) {
+      toast.error(`Could not delete quote: ${errorMessage(error)}`);
+    }
+  };
 
   const loadSavedQuotes = async () => {
     try {
@@ -495,28 +510,55 @@ const QuoteBuilder = () => {
           </div>
           <div className="flex items-center gap-2">
             {isAdmin && (
-              <Select
-                value=""
-                onValueChange={(v) => void importQuote(v)}
+              <Popover
+                open={importOpen}
                 onOpenChange={(open) => {
+                  setImportOpen(open);
                   if (open) void loadSavedQuotes();
                 }}
               >
-                <SelectTrigger className="w-[190px]">
-                  <SelectValue placeholder="Import Quote" />
-                </SelectTrigger>
-                <SelectContent>
-                  {savedQuotes.length === 0 ? (
-                    <div className="px-2 py-1.5 text-sm text-muted-foreground">No saved quotes yet</div>
-                  ) : (
-                    savedQuotes.map((q) => (
-                      <SelectItem key={q.number} value={q.number}>
-                        {q.number} – {q.application || "No application"} – {q.date}
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-[190px] justify-between font-normal">
+                    Import Quote
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[420px] p-0" align="end">
+                  <Command>
+                    <CommandInput placeholder="Search number, application, date…" />
+                    <CommandList>
+                      <CommandEmpty>No saved quotes found.</CommandEmpty>
+                      <CommandGroup>
+                        {savedQuotes.map((q) => (
+                          <CommandItem
+                            key={q.number}
+                            value={`${q.number} ${q.application} ${q.date}`}
+                            onSelect={() => {
+                              setImportOpen(false);
+                              void importQuote(q.number);
+                            }}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate">
+                              {q.number} – {q.application || "No application"} – {q.date}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Delete quote ${q.number}`}
+                              className="shrink-0 text-muted-foreground hover:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void removeSavedQuote(q.number);
+                              }}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             )}
             <Dialog open={catalogOpen} onOpenChange={setCatalogOpen}>
               <DialogTrigger asChild>
