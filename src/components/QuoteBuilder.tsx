@@ -452,8 +452,7 @@ const QuoteBuilder = () => {
     return catalog.filter((c) => c.item.toLowerCase().includes(catalogSearch.toLowerCase()));
   }, [catalog, catalogSearch]);
 
-  const isOneTimeItem = (item: QuoteLineItem) =>
-    item.type === "Compute: On-Prem" || item.itemName.startsWith("On-Premise Disk");
+  const isOneTimeItem = (item: QuoteLineItem) => item.itemName.startsWith("On-Premise Disk");
 
   const recurringItems = lineItems.filter((i) => !isOneTimeItem(i));
   const oneTimeItems = lineItems.filter((i) => isOneTimeItem(i));

@@ -119,8 +119,7 @@ export async function generateQuotePDF(items: QuoteLineItem[], info: QuoteInfo) 
   const finalY = (doc as any).lastAutoTable.finalY + 6;
   const months = parseInt(info.numberOfMonths) || 12;
 
-  const isOneTimeItem = (item: QuoteLineItem) =>
-    item.type === "Compute: On-Prem" || item.itemName.startsWith("On-Premise Disk");
+  const isOneTimeItem = (item: QuoteLineItem) => item.itemName.startsWith("On-Premise Disk");
 
   const recurringMonthly = items.filter((i) => !isOneTimeItem(i)).reduce((s, i) => s + i.qty * i.unitPrice, 0);
   const oneTimeMonthly = items.filter((i) => isOneTimeItem(i)).reduce((s, i) => s + i.qty * i.unitPrice, 0);
