@@ -176,3 +176,34 @@ export async function uploadQuotePdf(
     throw new Error(getErrorMessage(result) || `PDF upload failed (${response.status}).`);
   }
 }
+
+export interface SavedQuoteSummary {
+  number: string;
+  application: string;
+  date: string;
+}
+
+export interface SavedQuoteData {
+  quoteInfo: Record<string, unknown>;
+  lineItems: Record<string, unknown>[];
+}
+
+export async function uploadQuoteData(quotationNumber: string, data: SavedQuoteData): Promise<void> {
+  await request(`/api/quotes/${encodeURIComponent(quotationNumber)}/data`, "PUT", data);
+}
+
+export async function listSavedQuotes(): Promise<SavedQuoteSummary[]> {
+  const result = await request("/api/quotes/saved");
+  const quotes = result && typeof result === "object" ? (result as Record<string, unknown>).quotes : undefined;
+  if (!Array.isArray(quotes)) throw new Error("The server returned an invalid quote list.");
+  return quotes as SavedQuoteSummary[];
+}
+
+export async function fetchSavedQuote(quotationNumber: string): Promise<SavedQuoteData> {
+  const result = await request(`/api/quotes/${encodeURIComponent(quotationNumber)}/data`);
+  const data = result as Partial<SavedQuoteData> | null;
+  if (!data || typeof data.quoteInfo !== "object" || !Array.isArray(data.lineItems)) {
+    throw new Error("The saved quote is invalid.");
+  }
+  return data as SavedQuoteData;
+}

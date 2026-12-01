@@ -7,13 +7,17 @@ import {
   claimQuotationNumber,
   createCatalogItem,
   fetchCatalog,
+  fetchSavedQuote,
   initializeCatalog,
+  listSavedQuotes,
   peekQuotationNumber,
   removeCatalogItem,
   resetCatalog as resetSharedCatalog,
   seedQuotationCounter,
   updateCatalogItem as updateSharedCatalogItem,
+  uploadQuoteData,
   uploadQuotePdf,
+  type SavedQuoteSummary,
 } from "@/lib/catalogApi";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -187,6 +191,54 @@ const QuoteBuilder = () => {
     adminLogout();
     setIsAdmin(false);
     setEditingItem(null);
+    setSavedQuotes([]);
+  };
+
+  const [savedQuotes, setSavedQuotes] = useState<SavedQuoteSummary[]>([]);
+
+  const loadSavedQuotes = async () => {
+    try {
+      setSavedQuotes(await listSavedQuotes());
+    } catch (error) {
+      toast.error(`Could not load saved quotes: ${errorMessage(error)}`);
+    }
+  };
+
+  const importQuote = async (number: string) => {
+    if (lineItems.length > 0 && !window.confirm("Replace the current quote with the selected saved quote?")) return;
+    try {
+      const data = await fetchSavedQuote(number);
+      const today = formatDate(new Date());
+      const str = (v: unknown) => (typeof v === "string" ? v : "");
+      const info = data.quoteInfo;
+      setQuoteInfo((prev) => ({
+        ...prev,
+        quoteFrom: str(info.quoteFrom),
+        issuer: str(info.issuer) || prev.issuer,
+        attention: str(info.attention),
+        application: str(info.application),
+        projectFund: str(info.projectFund),
+        numberOfMonths: str(info.numberOfMonths) || prev.numberOfMonths,
+        quotationNumber: "",
+        date: today,
+        validUntil: getValidUntil(today),
+      }));
+      setLineItems(
+        data.lineItems.map((l) => ({
+          id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2) + Date.now().toString(36),
+          resource: str(l.resource),
+          type: str(l.type),
+          itemName: str(l.itemName),
+          qty: Number(l.qty) || 0,
+          unitPrice: Number(l.unitPrice) || 0,
+          notes: str(l.notes),
+        })),
+      );
+      void refreshQuotationNumber();
+      toast.success(`Imported quote ${number}. Export to save it as a new quote.`);
+    } catch (error) {
+      toast.error(`Could not import quote: ${errorMessage(error)}`);
+    }
   };
 
   // A rejected request means the admin session expired
@@ -416,6 +468,14 @@ const QuoteBuilder = () => {
     } catch (error) {
       toast.error(`PDF downloaded, but the server copy could not be saved: ${errorMessage(error)}`);
     }
+    try {
+      await uploadQuoteData(currentNumber, {
+        quoteInfo: infoWithNumber as unknown as Record<string, unknown>,
+        lineItems: lineItems as unknown as Record<string, unknown>[],
+      });
+    } catch (error) {
+      toast.error(`Quote data could not be saved for import: ${errorMessage(error)}`);
+    }
     // Update displayed number to the next shared number
     await refreshQuotationNumber();
     toast.success("PDF generated successfully!");
@@ -434,6 +494,30 @@ const QuoteBuilder = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Select
+                value=""
+                onValueChange={(v) => void importQuote(v)}
+                onOpenChange={(open) => {
+                  if (open) void loadSavedQuotes();
+                }}
+              >
+                <SelectTrigger className="w-[190px]">
+                  <SelectValue placeholder="Import Quote" />
+                </SelectTrigger>
+                <SelectContent>
+                  {savedQuotes.length === 0 ? (
+                    <div className="px-2 py-1.5 text-sm text-muted-foreground">No saved quotes yet</div>
+                  ) : (
+                    savedQuotes.map((q) => (
+                      <SelectItem key={q.number} value={q.number}>
+                        {q.number} – {q.application || "No application"} – {q.date}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            )}
             <Dialog open={catalogOpen} onOpenChange={setCatalogOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline" className="gap-2">

@@ -45,6 +45,12 @@ database.exec(`
     number TEXT PRIMARY KEY,
     file_name TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS quote_data (
+    number TEXT PRIMARY KEY,
+    application TEXT NOT NULL,
+    quote_date TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
 `);
 
 const reservedNames = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
@@ -407,6 +413,45 @@ async function handleRequest(request, response) {
     requireAdmin(request);
     const files = readdirSync(quotesDir).filter((name) => name.endsWith(".pdf")).sort();
     sendJson(response, 200, { quotes: files });
+    return;
+  }
+
+  if (pathname === "/api/quotes/saved" && request.method === "GET") {
+    requireAdmin(request);
+    const quotes = database
+      .prepare("SELECT number, application, quote_date AS date FROM quote_data ORDER BY number DESC")
+      .all();
+    sendJson(response, 200, { quotes });
+    return;
+  }
+
+  const quoteDataMatch = pathname.match(/^\/api\/quotes\/(\d{5,8})\/data$/);
+  if (quoteDataMatch && request.method === "GET") {
+    requireAdmin(request);
+    const row = database.prepare("SELECT data FROM quote_data WHERE number = ?").get(quoteDataMatch[1]);
+    if (!row) throw new HttpError(404, "Saved quote not found.");
+    sendJson(response, 200, JSON.parse(row.data));
+    return;
+  }
+
+  if (quoteDataMatch && request.method === "PUT") {
+    const number = quoteDataMatch[1];
+    if (Number.parseInt(number, 10) > getQuotationCounter()) {
+      throw new HttpError(400, "Unknown quotation number.");
+    }
+    if (database.prepare("SELECT 1 FROM quote_data WHERE number = ?").get(number)) {
+      throw new HttpError(409, "Data for this quotation already exists.");
+    }
+    const payload = await readJsonBody(request);
+    const info = payload?.quoteInfo;
+    const lines = payload?.lineItems;
+    if (!info || typeof info !== "object" || !Array.isArray(lines) || lines.length > 1000) {
+      throw new HttpError(400, "Quote data must include quoteInfo and lineItems.");
+    }
+    database
+      .prepare("INSERT INTO quote_data (number, application, quote_date, data) VALUES (?, ?, ?, ?)")
+      .run(number, String(info.application ?? "").slice(0, 200), String(info.date ?? "").slice(0, 40), JSON.stringify({ quoteInfo: info, lineItems: lines }));
+    sendJson(response, 201, { saved: number });
     return;
   }
 
