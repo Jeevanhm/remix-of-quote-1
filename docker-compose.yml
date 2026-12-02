@@ -1,0 +1,11 @@
+services:
+  quote-generator:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      ADMIN_SESSION_HOURS: "8"
+    volumes:
+      - ./data:/app/data
