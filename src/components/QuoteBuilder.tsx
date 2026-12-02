@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trash2, Plus, FileDown, Search, Settings, X, Pencil } from "lucide-react";
+import { Trash2, Plus, FileDown, Search, Settings, X, Pencil, GripVertical } from "lucide-react";
 import { generateQuotePDF } from "./generateQuotePDF";
 import { catalogToCsv, parseCatalogCsv } from "@/lib/catalogCsv";
 import { toast } from "sonner";
@@ -350,6 +350,22 @@ const QuoteBuilder = () => {
 
   const removeLineItem = (id: string) => {
     setLineItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const moveLineItem = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    setLineItems((prev) => {
+      const from = prev.findIndex((i) => i.id === fromId);
+      const to = prev.findIndex((i) => i.id === toId);
+      if (from < 0 || to < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
   };
 
   // Catalog CRUD
@@ -802,6 +818,7 @@ const QuoteBuilder = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-primary text-primary-foreground">
+                    <th className="px-1 py-2.5 w-6"></th>
                     <th className="px-3 py-2.5 text-left font-medium">Resource</th>
                     <th className="px-3 py-2.5 text-left font-medium">Type</th>
                     <th className="px-3 py-2.5 text-left font-medium">Item</th>
@@ -815,13 +832,47 @@ const QuoteBuilder = () => {
                 <tbody>
                   {lineItems.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="text-center py-12 text-muted-foreground">
+                      <td colSpan={9} className="text-center py-12 text-muted-foreground">
                         Select items from the catalog to build your quote
                       </td>
                     </tr>
                   ) : (
                     lineItems.map((item, idx) => (
-                      <tr key={item.id} className={idx % 2 === 0 ? "bg-card" : "bg-muted/30"}>
+                      <tr
+                        key={item.id}
+                        className={`${idx % 2 === 0 ? "bg-card" : "bg-muted/30"} ${dragId === item.id ? "opacity-40" : ""} ${dragOverId === item.id && dragId !== item.id ? "outline outline-2 -outline-offset-2 outline-primary" : ""}`}
+                        onDragOver={(e) => {
+                          if (!dragId) return;
+                          e.preventDefault();
+                          setDragOverId(item.id);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (dragId) moveLineItem(dragId, item.id);
+                          setDragId(null);
+                          setDragOverId(null);
+                        }}
+                      >
+                        <td className="px-1 py-1.5 w-6">
+                          <span
+                            draggable
+                            title="Drag to reorder"
+                            aria-label="Drag to reorder"
+                            className="flex cursor-grab items-center text-muted-foreground active:cursor-grabbing"
+                            onDragStart={(e) => {
+                              setDragId(item.id);
+                              e.dataTransfer.effectAllowed = "move";
+                              const row = e.currentTarget.closest("tr");
+                              if (row) e.dataTransfer.setDragImage(row, 0, 0);
+                            }}
+                            onDragEnd={() => {
+                              setDragId(null);
+                              setDragOverId(null);
+                            }}
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </span>
+                        </td>
                         <td className="px-2 py-1.5">
                           <Input
                             value={item.resource}
